@@ -8,6 +8,10 @@ description = "Bindings and safe wrapper for SANE"
 repository = "https://github.com/aQaTL/sane-scan"
 keywords = ["scanner"]
 
+[[example]]
+name = "batch-scanner"
+src = "examples/batch-scanner.rs"
+
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
