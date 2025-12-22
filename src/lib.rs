@@ -13,6 +13,8 @@ use std::str::FromStr as _;
 
 type Result<T> = std::result::Result<T, Error>;
 
+const FIXED_SCALE: f32 = 65536.0;
+
 pub struct Error(pub sys::Status);
 
 impl Debug for Error {
@@ -250,7 +252,8 @@ impl DeviceHandle {
                 DeviceOptionValue::Int(*(value_ptr as *const sys::Int))
             },
             sys::ValueType::Fixed => unsafe {
-                DeviceOptionValue::Fixed(*(value_ptr as *const sys::Fixed))
+                let value = *(value_ptr as *const sys::Fixed) as f32;
+                DeviceOptionValue::Fixed(value / FIXED_SCALE)
             },
             sys::ValueType::String => unsafe {
                 DeviceOptionValue::String(CStr::from_ptr(value_ptr as *const sys::Char).to_owned())
@@ -272,7 +275,11 @@ impl DeviceHandle {
         let value_ptr = match value {
             DeviceOptionValue::Bool(ref mut v) => v as *mut bool as *mut sys::Int as *mut c_void,
             DeviceOptionValue::Int(ref mut v) => v as *mut sys::Int as *mut c_void,
-            DeviceOptionValue::Fixed(ref mut v) => v as *mut sys::Fixed as *mut c_void,
+            DeviceOptionValue::Fixed(ref mut v) => {
+                let mut value = (*v * FIXED_SCALE) as sys::Fixed;
+                let val_ref = &mut value;
+                val_ref as *const sys::Fixed as *mut c_void
+            }
             DeviceOptionValue::String(str) => {
                 str_vec = str.into_bytes_with_nul();
                 str_vec.as_mut_ptr() as *mut c_void
@@ -464,7 +471,7 @@ pub enum OptionConstraint {
 pub enum DeviceOptionValue {
     Bool(bool),
     Int(i32),
-    Fixed(i32),
+    Fixed(f32),
     String(CString),
     Button,
     Group,
