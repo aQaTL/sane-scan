@@ -6,7 +6,7 @@ pub use sys::*;
 
 use bitflags::bitflags;
 use log::debug;
-use std::ffi::{c_void, CStr, CString};
+use std::ffi::{CStr, CString, c_void};
 use std::fmt::{Debug, Display, Formatter};
 use std::ops::Range as StdRange;
 use std::str::FromStr as _;
@@ -417,7 +417,7 @@ fn cstring_from_ptr(ptr: *const std::os::raw::c_char) -> CString {
     unsafe { CStr::from_ptr(ptr).to_owned() }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct DeviceOption {
     pub option_idx: i32,
     pub name: CString,
@@ -452,7 +452,7 @@ bitflags! {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum OptionConstraint {
     None,
     StringList(Vec<CString>),
@@ -460,7 +460,7 @@ pub enum OptionConstraint {
     Range { range: StdRange<i32>, quant: i32 },
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum DeviceOptionValue {
     Bool(bool),
     Int(i32),
