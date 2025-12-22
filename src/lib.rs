@@ -8,7 +8,7 @@ use bitflags::bitflags;
 use log::debug;
 use std::ffi::{c_void, CStr, CString};
 use std::fmt::{Debug, Display, Formatter};
-use std::ops::Range;
+use std::ops::Range as StdRange;
 use std::str::FromStr as _;
 
 type Result<T> = std::result::Result<T, Error>;
@@ -443,7 +443,7 @@ pub enum OptionConstraint {
     None,
     StringList(Vec<CString>),
     WordList(Vec<i32>),
-    Range { range: Range<i32>, quant: i32 },
+    Range { range: StdRange<i32>, quant: i32 },
 }
 
 #[derive(Debug)]
