@@ -9,6 +9,7 @@ use log::debug;
 use std::ffi::{c_void, CStr, CString};
 use std::fmt::{Debug, Display, Formatter};
 use std::ops::Range;
+use std::str::FromStr as _;
 
 type Result<T> = std::result::Result<T, Error>;
 
@@ -97,6 +98,17 @@ impl Sane {
                 .collect()
         };
         Ok(device_list)
+    }
+
+    pub fn open_device_by_name(&self, name: &str) -> Result<DeviceHandle> {
+        let dev = Device {
+            name: CString::from_str(name).unwrap(),
+            vendor: CString::from_str("").unwrap(),
+            model: CString::from_str("").unwrap(),
+            type_: CString::from_str("").unwrap(),
+        };
+
+        dev.open()
     }
 }
 
