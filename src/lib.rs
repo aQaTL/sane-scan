@@ -476,3 +476,29 @@ pub enum DeviceOptionValue {
     Button,
     Group,
 }
+
+impl DeviceOptionValue {
+    pub fn from_str(opt: &DeviceOption, value: &str) -> Self {
+        match opt.type_ {
+            sys::ValueType::Bool => {
+                let v = bool::from_str(value).expect("Cannot parse bool");
+                DeviceOptionValue::Bool(v)
+            }
+            sys::ValueType::Int => {
+                let v = i32::from_str(value).expect("Cannot parse int");
+                DeviceOptionValue::Int(v)
+            }
+            sys::ValueType::Fixed => {
+                let v = f32::from_str(value).expect("Cannot parse float");
+                DeviceOptionValue::Fixed(v)
+            }
+            sys::ValueType::String => {
+                let v = CString::from_str(value).expect("Cannot parse string");
+                DeviceOptionValue::String(v)
+            }
+            v @ sys::ValueType::Button | v @ sys::ValueType::Group => {
+                panic!("Invalid state. {:?} doesn't represent a value.", v);
+            }
+        }
+    }
+}
