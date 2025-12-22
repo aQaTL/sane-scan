@@ -130,25 +130,18 @@ impl Device {
         }
         Ok(DeviceHandle {
             handle: device_handle,
-            scanning: false,
         })
     }
 }
 
 pub struct DeviceHandle {
     handle: sys::Handle,
-    scanning: bool,
 }
 
 impl Drop for DeviceHandle {
     fn drop(&mut self) {
-        unsafe {
-            if self.scanning {
-                sys::sane_cancel(self.handle);
-            }
-            debug!("Drop DeviceHandle");
-            sys::sane_close(self.handle)
-        }
+        debug!("Drop DeviceHandle");
+        unsafe { sys::sane_close(self.handle) }
     }
 }
 
@@ -230,77 +223,8 @@ impl DeviceHandle {
         Ok(options)
     }
 
-    pub fn start_scan(&mut self) -> Result<sys::Parameters> {
-        let status = unsafe { sys::sane_start(self.handle) };
-        if status != sys::Status::Good {
-            return Err(Error(status));
-        }
-
-        let parameters = self.get_parameters()?;
-
-        self.scanning = true;
-
-        Ok(parameters)
-    }
-
-    pub fn get_parameters(&self) -> Result<sys::Parameters> {
-        let mut parameters = sys::Parameters::default();
-
-        let status = unsafe {
-            sys::sane_get_parameters(self.handle, &mut parameters as *mut sys::Parameters)
-        };
-        if status != sys::Status::Good {
-            return Err(Error(status));
-        }
-        Ok(parameters)
-    }
-
-    pub fn read(&mut self, buf: &mut [u8]) -> Result<Option<usize>> {
-        if !self.scanning {
-            return Ok(None);
-        }
-        let mut bytes_written = 0_i32;
-        let status = unsafe {
-            sys::sane_read(
-                self.handle,
-                buf.as_mut_ptr(),
-                buf.len() as i32,
-                &mut bytes_written as *mut i32,
-            )
-        };
-        match status {
-            sys::Status::Eof => {
-                if bytes_written == 0 {
-                    self.scanning = false;
-                    unsafe { sys::sane_cancel(self.handle) };
-
-                    Ok(None)
-                } else {
-                    Ok(Some(bytes_written as usize))
-                }
-            }
-            sys::Status::Good => Ok(Some(bytes_written as usize)),
-            status => Err(Error(status)),
-        }
-    }
-
-    pub fn read_to_vec(&mut self) -> Result<Vec<u8>> {
-        let parameters = self.get_parameters()?;
-
-        let mut image = Vec::<u8>::with_capacity(
-            parameters.bytes_per_line as usize * parameters.lines as usize,
-        );
-
-        let mut buf = Vec::<u8>::with_capacity(1024 * 1024);
-        unsafe {
-            buf.set_len(buf.capacity());
-        }
-
-        while let Ok(Some(written)) = self.read(buf.as_mut_slice()) {
-            image.extend_from_slice(&buf[0..written]);
-        }
-
-        Ok(image)
+    pub fn start_scan<'a>(&'a mut self) -> ScanHandle<'a> {
+        ScanHandle::new(self)
     }
 
     pub fn get_option(&self, opt: &DeviceOption) -> Result<DeviceOptionValue> {
@@ -393,6 +317,96 @@ impl DeviceHandle {
             return Err(Error(status));
         }
         Ok(opt_info)
+    }
+}
+
+pub struct ScanHandle<'a> {
+    dev: &'a mut DeviceHandle,
+}
+
+impl<'a> Drop for ScanHandle<'a> {
+    fn drop(&mut self) {
+        // SAFETY:
+        // - &mut self exists only after successful sane_start
+        // - self.dev is &mut - thus, no second scan process can be started
+        unsafe { sys::sane_cancel(self.dev.handle) };
+    }
+}
+
+impl<'a> ScanHandle<'a> {
+    fn new(dev: &'a mut DeviceHandle) -> Self {
+        Self { dev }
+    }
+
+    pub fn next_image<'b>(&'b mut self) -> Result<ImageHandle<'b, 'a>> {
+        ImageHandle::new(self)
+    }
+}
+
+pub struct ImageHandle<'b, 'a>
+where
+    'a: 'b,
+{
+    scan: &'b mut ScanHandle<'a>,
+    pub parameters: sys::Parameters,
+}
+
+impl<'b, 'a> ImageHandle<'b, 'a> {
+    fn new(scan: &'b mut ScanHandle<'a>) -> Result<Self> {
+        let status = unsafe { sys::sane_start(scan.dev.handle) };
+        if status != sys::Status::Good {
+            return Err(Error(status));
+        }
+
+        let mut parameters = sys::Parameters::default();
+        let status = unsafe {
+            sys::sane_get_parameters(scan.dev.handle, &mut parameters as *mut sys::Parameters)
+        };
+        if status != sys::Status::Good {
+            return Err(Error(status));
+        }
+
+        Ok(Self { scan, parameters })
+    }
+
+    pub fn read(&mut self, buf: &mut [u8]) -> Result<Option<usize>> {
+        let mut bytes_written = 0_i32;
+        let status = unsafe {
+            sys::sane_read(
+                self.scan.dev.handle,
+                buf.as_mut_ptr(),
+                buf.len() as i32,
+                &mut bytes_written as *mut i32,
+            )
+        };
+        match status {
+            sys::Status::Eof => {
+                if bytes_written == 0 {
+                    Ok(None)
+                } else {
+                    Ok(Some(bytes_written as usize))
+                }
+            }
+            sys::Status::Good => Ok(Some(bytes_written as usize)),
+            status => Err(Error(status)),
+        }
+    }
+
+    pub fn read_to_vec(&mut self) -> Result<Vec<u8>> {
+        let mut image = Vec::<u8>::with_capacity(
+            self.parameters.bytes_per_line as usize * self.parameters.lines as usize,
+        );
+
+        let mut buf = Vec::<u8>::with_capacity(1024 * 1024);
+        unsafe {
+            buf.set_len(buf.capacity());
+        }
+
+        while let Ok(Some(written)) = self.read(buf.as_mut_slice()) {
+            image.extend_from_slice(&buf[0..written]);
+        }
+
+        Ok(image)
     }
 }
 
